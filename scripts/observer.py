@@ -2905,11 +2905,33 @@ def cmd_source_note(args: argparse.Namespace) -> int:
 def cmd_source_archive(args: argparse.Namespace) -> int:
     root = vault_root()
     day = parse_day(args.date)
-    ensure_vault(root)
-    clip_path = normalize_input_path(root, args.clip)
+    clip_path = normalize_input_path(root, args.clip).absolute()
+    clips_root = (root / "raw" / "web-clips").absolute()
+    refusal = (
+        "Source archive requires a regular raw/web-clips Markdown file, "
+        "outside archive and without traversal or symlinks."
+    )
+    try:
+        relative_clip = clip_path.relative_to(clips_root)
+    except ValueError:
+        raise SystemExit(refusal) from None
+    if ".." in clip_path.parts or not relative_clip.parts or relative_clip.parts[0] == "archive":
+        raise SystemExit(refusal)
+    # Check the selected file and its vault-relative parents before any writes.
+    # A linked clip directory must not turn archival into an external file move.
+    current = clip_path
+    while current != root.absolute():
+        if current.is_symlink():
+            raise SystemExit(refusal)
+        current = current.parent
     if not clip_path.exists():
         raise SystemExit(f"Raw clip not found: {clip_path}")
-    archive_root = root / "raw" / "web-clips" / "archive"
+    if not clip_path.is_file():
+        raise SystemExit(refusal)
+    archive_root = clips_root / "archive"
+    if archive_root.is_symlink():
+        raise SystemExit(refusal)
+    ensure_vault(root)
     archive_root.mkdir(parents=True, exist_ok=True)
     target = unique_path(archive_root / clip_path.name)
     clip_path.rename(target)

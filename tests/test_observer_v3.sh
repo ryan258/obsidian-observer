@@ -195,3 +195,64 @@ PY
     [ ! -f "$clip" ]
     assert_file_exists "$OBSIDIAN_VAULT/raw/web-clips/archive/2026-03-01-example-com-old.md"
 }
+
+@test "source-archive refuses external and wiki inputs without moving source files" {
+    mkdir -p "$OBSIDIAN_VAULT/wiki/memory"
+    for clip in "$TEST_DIR/outside.md" "$OBSIDIAN_VAULT/wiki/memory/user-note.md"; do
+        printf '%s\n' 'Synthetic user-owned source.' > "$clip"
+        run "$OBSERVER_SCRIPT" source-archive --clip "$clip" --date 2026-05-11
+        [ "$status" -ne 0 ]
+        [ -f "$clip" ]
+        assert_file_contains "$clip" 'Synthetic user-owned source.'
+    done
+    [ ! -d "$OBSIDIAN_VAULT/raw/web-clips/archive" ]
+}
+
+@test "source-archive refuses traversal even when it resolves to a raw clip" {
+    mkdir -p "$OBSIDIAN_VAULT/raw/web-clips/articles"
+    clip="$OBSIDIAN_VAULT/raw/web-clips/articles/source.md"
+    printf '%s\n' 'Synthetic clip stays in place.' > "$clip"
+    run "$OBSERVER_SCRIPT" source-archive --clip "raw/web-clips/articles/../articles/source.md" --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -f "$clip" ]
+    assert_file_contains "$clip" 'Synthetic clip stays in place.'
+}
+
+@test "source-archive refuses linked clips and linked intake directories" {
+    mkdir -p "$OBSIDIAN_VAULT/raw/web-clips/articles" "$TEST_DIR/external"
+    printf '%s\n' 'Synthetic external content.' > "$TEST_DIR/external/source.md"
+    ln -s "$TEST_DIR/external/source.md" "$OBSIDIAN_VAULT/raw/web-clips/articles/linked.md"
+    run "$OBSERVER_SCRIPT" source-archive --clip 'raw/web-clips/articles/linked.md' --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -L "$OBSIDIAN_VAULT/raw/web-clips/articles/linked.md" ]
+    ln -s "$TEST_DIR/external" "$OBSIDIAN_VAULT/raw/web-clips/linked-directory"
+    run "$OBSERVER_SCRIPT" source-archive --clip 'raw/web-clips/linked-directory/source.md' --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -f "$TEST_DIR/external/source.md" ]
+    assert_file_contains "$TEST_DIR/external/source.md" 'Synthetic external content.'
+}
+
+@test "source-archive refuses already archived clips and non-regular inputs" {
+    mkdir -p "$OBSIDIAN_VAULT/raw/web-clips/archive" "$OBSIDIAN_VAULT/raw/web-clips/directory.md"
+    clip="$OBSIDIAN_VAULT/raw/web-clips/archive/reviewed.md"
+    printf '%s\n' 'Synthetic archived source.' > "$clip"
+    run "$OBSERVER_SCRIPT" source-archive --clip "$clip" --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -f "$clip" ]
+    assert_file_contains "$clip" 'Synthetic archived source.'
+    run "$OBSERVER_SCRIPT" source-archive --clip 'raw/web-clips/directory.md' --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -d "$OBSIDIAN_VAULT/raw/web-clips/directory.md" ]
+}
+
+@test "source-archive refuses a linked archive destination without moving a raw clip" {
+    mkdir -p "$OBSIDIAN_VAULT/raw/web-clips/articles" "$TEST_DIR/external-archive"
+    ln -s "$TEST_DIR/external-archive" "$OBSIDIAN_VAULT/raw/web-clips/archive"
+    clip="$OBSIDIAN_VAULT/raw/web-clips/articles/source.md"
+    printf '%s\n' 'Synthetic raw clip remains here.' > "$clip"
+    run "$OBSERVER_SCRIPT" source-archive --clip "$clip" --date 2026-05-11
+    [ "$status" -ne 0 ]
+    [ -f "$clip" ]
+    assert_file_contains "$clip" 'Synthetic raw clip remains here.'
+    [ ! -f "$TEST_DIR/external-archive/source.md" ]
+}
