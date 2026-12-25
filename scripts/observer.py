@@ -1008,13 +1008,6 @@ def exploration_raw_path(root: Path, filename_key: str) -> Path:
     return root / "raw" / "explorations" / f"{filename_key}.jsonl"
 
 
-def all_open_loop_raw_events(root: Path) -> list[dict[str, object]]:
-    events: list[dict[str, object]] = []
-    for path in sorted((root / "raw" / "open-loops").glob("*.jsonl")):
-        events.extend(load_jsonl(path))
-    return events
-
-
 def raw_events_for_loop(root: Path, key_or_filename: str) -> tuple[str, list[dict[str, object]]]:
     filename_key = loop_key_to_filename_key(key_or_filename)
     path = open_loop_raw_path(root, filename_key)
